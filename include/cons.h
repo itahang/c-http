@@ -8,6 +8,8 @@
 
 #define MAX_EVENTS 32
 
+#define MAX_CLIENTS  1024
+
 
 
 

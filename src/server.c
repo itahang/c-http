@@ -1,4 +1,5 @@
 #include "server.h"
+#include "client.h"
 #include "cons.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -30,10 +31,10 @@ char *build_http_response(const char *filename, size_t *total_len) {
     return NULL;
   }
 
- const char *header_fmt = "HTTP/1.1 200 OK\r\n"
+  const char *header_fmt = "HTTP/1.1 200 OK\r\n"
                            "Content-Type: text/html\r\n"
                            "Content-Length: %ld\r\n"
-                           "\r\n"; 
+                           "\r\n";
 
   int header_len = snprintf(NULL, 0, header_fmt, file_size);
 
@@ -45,7 +46,7 @@ char *build_http_response(const char *filename, size_t *total_len) {
 
   snprintf(response, header_len + 1, header_fmt, file_size);
 
- size_t bytes_read = fread(response + header_len, 1, file_size, fptr);
+  size_t bytes_read = fread(response + header_len, 1, file_size, fptr);
   response[header_len + bytes_read] = '\0';
 
   fclose(fptr);
@@ -132,6 +133,13 @@ int event_loop(Server *server) {
             perror("accept");
             break;
           }
+          if (client_fd >= MAX_CLIENTS) {
+            close(client_fd);
+            continue;
+          }
+          memset(&clients[client_fd], 0, sizeof(Client));
+          clients[client_fd].active = 1;
+
           set_nonblocking(client_fd);
 
           struct epoll_event cev = {0};
@@ -141,6 +149,8 @@ int event_loop(Server *server) {
           printf("New  client!\n");
         }
       } else {
+        Client *c = &clients[fd];
+
         char buf[1024];
 
         ssize_t len = read(fd, buf, sizeof(buf));
@@ -167,7 +177,8 @@ int event_loop(Server *server) {
           }
 
         } else if (len == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) {
-          
+
+          clients[fd].active = 0;
           printf("client %d disconnected\n", fd);
           epoll_ctl(server->epfd, EPOLL_CTL_DEL, fd, NULL);
           close(fd);
