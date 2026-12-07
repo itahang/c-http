@@ -71,6 +71,7 @@ HttpParseResult http_parse(const char *buf, size_t len, HttpRequest *req) {
 
 char *http_respond(const HttpRequest *req, const char *root, size_t *out_len) {
 
+  
   FILE *fptr = fopen(root, "rb");
   if (fptr == NULL) {
     return NULL; // Or handle 404 Not Found

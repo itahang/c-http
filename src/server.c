@@ -116,14 +116,51 @@ int event_loop(Server *server) {
 
         if (len > 0) {
           buf[len] = '\0';
-          printf("%s", buf);
+          
+          memcpy(c->in, buf, sizeof(buf));
           size_t resp_len = 0;
           HttpRequest req;
           char resource[200];
-          snprintf(resource, sizeof(resource) - 1, "%s/%s", server->path,
-                   "index.html");
 
-          char *resp = http_respond(&req, resource, &resp_len);
+          int offset = 0;
+
+          if ((offset = check_get(buf)) != -1) {
+            memcpy(req.method, "GET", offset);
+          } else if ((offset = check_post(buf)) != -1) {
+            memcpy(req.method, "POST", offset);
+          } else if ((offset = check_put(buf)) != -1) {
+            memcpy(req.method, "PUT", offset);
+          } else if ((offset = check_delete(buf)) != -1) {
+            memcpy(req.method, "DELETE", offset);
+          } else if ((offset = check_patch(buf)) != -1) {
+            memcpy(req.method, "PATCH", offset);
+          } else if ((offset = check_head(buf)) != -1) {
+            memcpy(req.method, "HEAD", offset);
+          } else if ((offset = check_options(buf)) != -1) {
+            memcpy(req.method, "OPTIONS", offset);
+          } else if ((offset = check_trace(buf)) != -1) {
+            memcpy(req.method, "TRACE", offset);
+          } else if ((offset = check_connect(buf)) != -1) {
+            memcpy(req.method, "CONNECT", offset);
+          } else {
+            perror("WRONG INPUT!!");
+            continue;
+          }
+
+          get_uri(buf + offset + 1, sizeof(buf) - offset - 1 - 1, resource,
+                  sizeof(resource));
+          printf("%s\n",resource);
+  
+          if(strcmp(resource, "/")==0){
+            snprintf(resource, sizeof(resource) - 1, "%s", "/index.html");
+          }
+
+          snprintf(req.path, sizeof(req.path) - 1, "%s%s", server->path,
+                   resource);
+
+          printf("%s\n",req.path);
+
+          char *resp = http_respond(&req, req.path, &resp_len);
 
           if (resp == NULL) {
             const char *nf = "HTTP/1.1 404 Not Found\r\n"
