@@ -19,14 +19,7 @@ char *http_error(int status, size_t *out_len);
 // Type of Request
 
 int check_get(const char *buf);
-int check_post(const char *buf);
-int check_put(const char *buf);
-int check_delete(const char *buf);
-int check_patch(const char *buf);
-int check_head(const char *buf);
-int check_options(const char *buf);
-int check_trace(const char *buf);
-int check_connect(const char *buf);
+
 
 int get_uri(const char *buf,
     size_t buf_size,

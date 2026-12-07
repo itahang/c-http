@@ -113,10 +113,15 @@ int event_loop(Server *server) {
         char buf[1024];
 
         ssize_t len = read(fd, buf, sizeof(buf));
+        if (len + c->in_len >= sizeof(c->in)) {
+          perror("");
+          continue;
+        }
+        memcpy(c->in + c->in_len, buf, len);
 
         if (len > 0) {
           buf[len] = '\0';
-          
+
           memcpy(c->in, buf, sizeof(buf));
           size_t resp_len = 0;
           HttpRequest req;
@@ -126,22 +131,6 @@ int event_loop(Server *server) {
 
           if ((offset = check_get(buf)) != -1) {
             memcpy(req.method, "GET", offset);
-          } else if ((offset = check_post(buf)) != -1) {
-            memcpy(req.method, "POST", offset);
-          } else if ((offset = check_put(buf)) != -1) {
-            memcpy(req.method, "PUT", offset);
-          } else if ((offset = check_delete(buf)) != -1) {
-            memcpy(req.method, "DELETE", offset);
-          } else if ((offset = check_patch(buf)) != -1) {
-            memcpy(req.method, "PATCH", offset);
-          } else if ((offset = check_head(buf)) != -1) {
-            memcpy(req.method, "HEAD", offset);
-          } else if ((offset = check_options(buf)) != -1) {
-            memcpy(req.method, "OPTIONS", offset);
-          } else if ((offset = check_trace(buf)) != -1) {
-            memcpy(req.method, "TRACE", offset);
-          } else if ((offset = check_connect(buf)) != -1) {
-            memcpy(req.method, "CONNECT", offset);
           } else {
             perror("WRONG INPUT!!");
             continue;
@@ -149,26 +138,22 @@ int event_loop(Server *server) {
 
           get_uri(buf + offset + 1, sizeof(buf) - offset - 1 - 1, resource,
                   sizeof(resource));
-          printf("%s\n",resource);
-  
-          if(strcmp(resource, "/")==0){
+          // printf("%s\n", resource);
+
+          if (strcmp(resource, "/") == 0) {
             snprintf(resource, sizeof(resource) - 1, "%s", "/index.html");
           }
 
           snprintf(req.path, sizeof(req.path) - 1, "%s%s", server->path,
                    resource);
 
-          printf("%s\n",req.path);
+          // printf("%s\n", req.path);
 
           char *resp = http_respond(&req, req.path, &resp_len);
 
           if (resp == NULL) {
-            const char *nf = "HTTP/1.1 404 Not Found\r\n"
-                             "Content-Type: text/plain\r\n"
-                             "Content-Length: 9\r\n"
-                             "Connection: close\r\n"
-                             "\r\n"
-                             "Not Found";
+            size_t size;
+            const char *nf = http_error(404, &size);
             send(fd, nf, strlen(nf), MSG_NOSIGNAL);
           } else {
             ssize_t sent = send(fd, resp, resp_len, MSG_NOSIGNAL);

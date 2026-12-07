@@ -9,59 +9,24 @@
 
 int check_get(const char *buf) { return strncmp(buf, "GET ", 4) == 0 ? 3 : -1; }
 
-int check_post(const char *buf) {
-  return strncmp(buf, "POST ", 5) == 0 ? 4 : -1;
-}
+int get_uri(const char *buf, size_t buf_size, char *uri, size_t uri_size) {
+  size_t i = 0;
 
-int check_put(const char *buf) { return strncmp(buf, "PUT ", 4) == 0 ? 3 : -1; }
-
-int check_delete(const char *buf) {
-  return strncmp(buf, "DELETE ", 7) == 0 ? 6 : -1;
-}
-
-int check_patch(const char *buf) {
-  return strncmp(buf, "PATCH ", 6) == 0 ? 5 : -1;
-}
-
-int check_head(const char *buf) {
-  return strncmp(buf, "HEAD ", 5) == 0 ? 4 : -1;
-}
-
-int check_options(const char *buf) {
-  return strncmp(buf, "OPTIONS ", 8) == 0 ? 7 : -1;
-}
-
-int check_trace(const char *buf) {
-  return strncmp(buf, "TRACE ", 6) == 0 ? 5 : -1;
-}
-
-int check_connect(const char *buf) {
-  return strncmp(buf, "CONNECT ", 8) == 0 ? 7 : -1;
-}
-
-int get_uri(
-    const char *buf,
-    size_t buf_size,
-    char *uri,
-    size_t uri_size
-) {
-    size_t i = 0;
-
-    while (i < buf_size && buf[i] != ' ') {
-        if (i >= uri_size - 1) {
-            return FALSE;
-        }
-
-        uri[i] = buf[i];
-        i++;
+  while (i < buf_size && buf[i] != ' ') {
+    if (i >= uri_size - 1) {
+      return FALSE;
     }
 
-    if (i == buf_size || i == 0) {
-        return FALSE;
-    }
+    uri[i] = buf[i];
+    i++;
+  }
 
-    uri[i] = '\0';
-    return TRUE;
+  if (i == buf_size || i == 0) {
+    return FALSE;
+  }
+
+  uri[i] = '\0';
+  return TRUE;
 }
 
 HttpParseResult http_parse(const char *buf, size_t len, HttpRequest *req) {
@@ -71,7 +36,6 @@ HttpParseResult http_parse(const char *buf, size_t len, HttpRequest *req) {
 
 char *http_respond(const HttpRequest *req, const char *root, size_t *out_len) {
 
-  
   FILE *fptr = fopen(root, "rb");
   if (fptr == NULL) {
     return NULL; // Or handle 404 Not Found
@@ -108,6 +72,40 @@ char *http_respond(const HttpRequest *req, const char *root, size_t *out_len) {
 
   if (out_len != NULL) {
     *out_len = header_len + bytes_read;
+  }
+
+  return response;
+}
+
+char *http_error(int status, size_t *out_len) {
+  size_t buf_size = 1024;
+  char *response = malloc(buf_size);
+
+  const char *format = "HTTP/1.1 %d %s\r\n"
+                       "Content-Type: text/plain\r\n"
+                       "Content-Length: %zu\r\n"
+                       "Connection: close\r\n"
+                       "\r\n"
+                       "%s";
+
+  const char *reason, *content;
+  switch (status) {
+
+  case 400:
+    reason = "Bad Request";
+    content = "BAD REQUEST";
+    break;
+  default:
+    status = 404;
+    reason = "Not Found";
+    content = "NOT FOUND";
+  }
+
+  snprintf(response, buf_size, format, status, reason, strlen(content),
+           content);
+
+  if (out_len != NULL) {
+    *out_len = strlen(response);
   }
 
   return response;
