@@ -19,7 +19,13 @@ static void set_nonblocking(int fd) {
 
 int create(Server *server, uint port, char *path) {
   server->port = port;
-  server->path = path;
+  char tmp[512];
+  if (!realpath(path, tmp)) { // path = "wwwroot", the folder you pass in
+    perror("realpath");
+    return FALSE;
+  }
+  server->path = strdup(tmp);
+  printf("root-path: %s\n",server->path);
 
   server->listen_fd = socket(AF_INET, SOCK_STREAM, 0);
   if (server->listen_fd < 0) {
@@ -62,9 +68,28 @@ int initialize_events(Server *server) {
 
   epoll_ctl(server->epfd, EPOLL_CTL_ADD, server->listen_fd, &ev);
 
-  printf("Echo server listening on port %d\n", server->port);
+  printf("Echo server listening on `http://localhost:%d`\n", server->port);
 
   return TRUE;
+}
+
+int close_connection(int fd, int epfd) {
+  // Closing Connection to any other `REQUEST` method
+  printf("client %d disconnected\n", fd);
+  epoll_ctl(epfd, EPOLL_CTL_DEL, fd, NULL);
+  close(fd);
+  memset(&clients[fd], 0, sizeof(Client));
+  return TRUE;
+}
+
+static void reject(Server *s, int fd) {
+  size_t n;
+  char *err = http_error(400, &n);
+  if (err) {
+    send(fd, err, n, MSG_NOSIGNAL);
+    free(err);
+  }
+  close_connection(fd, s->epfd);
 }
 
 int event_loop(Server *server) {
@@ -113,61 +138,37 @@ int event_loop(Server *server) {
         char buf[1024];
 
         ssize_t len = read(fd, buf, sizeof(buf));
-        if (len + c->in_len >= sizeof(c->in)) {
-          perror("");
-          continue;
-        }
-        memcpy(c->in + c->in_len, buf, len);
 
         if (len > 0) {
-          buf[len] = '\0';
+          if ((size_t)len + c->in_len > sizeof c->in) {
+            reject(server, fd);                       
+            continue;
+          }
+          memcpy(c->in + c->in_len, buf, len);
+          c->in_len += len;
 
-          memcpy(c->in, buf, sizeof(buf));
-          size_t resp_len = 0;
           HttpRequest req;
-          char resource[200];
+          HttpParseResult r = http_parse(c->in, c->in_len, &req);
 
-          int offset = 0;
-
-          if ((offset = check_get(buf)) != -1) {
-            memcpy(req.method, "GET", offset);
-          } else {
-            perror("WRONG INPUT!!");
+          if (r == HTTP_INCOMPLETE)
+            continue;
+          if (r == HTTP_BAD) {
+            reject(server, fd);
             continue;
           }
 
-          get_uri(buf + offset + 1, sizeof(buf) - offset - 1 - 1, resource,
-                  sizeof(resource));
-          // printf("%s\n", resource);
-
-          if (strcmp(resource, "/") == 0) {
-            snprintf(resource, sizeof(resource) - 1, "%s", "/index.html");
-          }
-
-          snprintf(req.path, sizeof(req.path) - 1, "%s%s", server->path,
-                   resource);
-
-          // printf("%s\n", req.path);
-
-          char *resp = http_respond(&req, req.path, &resp_len);
-
-          if (resp == NULL) {
-            size_t size;
-            const char *nf = http_error(404, &size);
-            send(fd, nf, strlen(nf), MSG_NOSIGNAL);
-          } else {
-            ssize_t sent = send(fd, resp, resp_len, MSG_NOSIGNAL);
-            if (sent < 0 && errno != EAGAIN && errno != EWOULDBLOCK)
-              perror("send");
+          size_t resp_len = 0;
+          char *resp = http_respond(&req, server->path, &resp_len);
+          if (resp) {
+            send(fd, resp, resp_len, MSG_NOSIGNAL);
             free(resp);
           }
+          
+            close_connection(fd, server->epfd);
 
         } else if (len == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) {
 
-          printf("client %d disconnected\n", fd);
-          epoll_ctl(server->epfd, EPOLL_CTL_DEL, fd, NULL);
-          close(fd);
-          memset(&clients[fd], 0, sizeof(Client));
+          close_connection(fd, server->epfd);
         }
       }
     }

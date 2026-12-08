@@ -1,0 +1,8 @@
+POST https://localhost:9999
+Content-Type: application/json
+
+{
+    "title": "Hello World",
+    "body": "Testing a POST request",
+    "userId": 1
+}

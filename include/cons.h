@@ -11,6 +11,11 @@
 #define MAX_CLIENTS  1024
 
 
+// ERRORS
+#define BAD_URI 400
+#define POST_REQ 401
+
+
 
 
 #endif
