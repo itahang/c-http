@@ -1,9 +1,12 @@
 #include "http.h"
 #include "cons.h"
+#include <fcntl.h>
+#include <linux/limits.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include <errno.h>
 #include <string.h>
@@ -79,16 +82,35 @@ HttpParseResult http_parse(const char *buf, size_t len, HttpRequest *req) {
   return HTTP_OK;
 }
 
-char *http_respond(HttpRequest *req, const char *roots, size_t *out_len) {
-  char root[2 * 1024];
-  if (strcmp(req->path, "/") == 0) {
-    strcpy(req->path, "index.html");
-  }
-  snprintf(root, sizeof root, "%s/%s", roots, req->path);
+char *http_respond(HttpRequest *req, const char *root_real, size_t *out_len) {
+  if (req->path[0] != '/')
+    return http_error(404, out_len);
+
+  size_t n = strcspn(req->path, "?");
+  int add_index = (n > 0 && req->path[n - 1] == '/');
+
+  char joined[PATH_MAX];
+  char root[PATH_MAX];
+
+  int w = snprintf(joined, sizeof joined, "%s%.*s%s", root_real, (int)n,
+                   req->path, add_index ? "index.html" : "");
+  if (w < 0 || (size_t)w >= sizeof joined)
+    return http_error(404, out_len);
+
+  if (!realpath(joined, root))
+    return http_error(404, out_len);
+
+  size_t rl = strlen(root_real);
+  if (strncmp(root, root_real, rl) != 0 || root[rl] != '/')
+    return http_error(404, out_len);
+
+  struct stat st;
+  if (stat(root, &st) != 0 || !S_ISREG(st.st_mode))
+    return http_error(404, out_len);
+
   FILE *fptr = fopen(root, "rb");
-  if (fptr == NULL) {
-    return NULL; // Or handle 404 Not Found
-  }
+  if (fptr == NULL)
+    return http_error(404, out_len);
 
   fseek(fptr, 0, SEEK_END);
   long file_size = ftell(fptr);

@@ -4,6 +4,7 @@
 #include "http.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/limits.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -12,7 +13,6 @@
 #include <sys/epoll.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#include <limits.h>  
 
 static void set_nonblocking(int fd) {
   int flags = fcntl(fd, F_GETFL, 0);
@@ -27,7 +27,7 @@ int create(Server *server, uint port, char *path) {
     return FALSE;
   }
   server->path = strdup(tmp);
-  printf("root-path: %s\n",server->path);
+  printf("root-path: %s\n", server->path);
 
   server->listen_fd = socket(AF_INET, SOCK_STREAM, 0);
   if (server->listen_fd < 0) {
@@ -143,7 +143,7 @@ int event_loop(Server *server) {
 
         if (len > 0) {
           if ((size_t)len + c->in_len > sizeof c->in) {
-            reject(server, fd);                       
+            reject(server, fd);
             continue;
           }
           memcpy(c->in + c->in_len, buf, len);
@@ -161,12 +161,15 @@ int event_loop(Server *server) {
 
           size_t resp_len = 0;
           char *resp = http_respond(&req, server->path, &resp_len);
+          if (resp == NULL) {
+            resp = http_error(404, &resp_len);
+          }
           if (resp) {
             send(fd, resp, resp_len, MSG_NOSIGNAL);
             free(resp);
           }
-          
-            close_connection(fd, server->epfd);
+
+          close_connection(fd, server->epfd);
 
         } else if (len == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) {
 
