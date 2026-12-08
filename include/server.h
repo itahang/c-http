@@ -5,7 +5,6 @@
 #include <sys/epoll.h>
 #include <sys/types.h>
 
-
 typedef struct Server {
   uint port;
   struct in_addr addr;
@@ -14,7 +13,7 @@ typedef struct Server {
 
   // EventPool FD
   int epfd;
-  
+
 } Server;
 
 int create(Server *, uint, char *);

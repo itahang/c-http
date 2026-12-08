@@ -15,19 +15,14 @@ typedef struct {
 
 HttpParseResult http_parse(const char *buf, size_t len, HttpRequest *req);
 
-char *http_respond( HttpRequest *req, const char *root, size_t *out_len);
+char *http_respond(HttpRequest *req, const char *root, size_t *out_len);
 
 char *http_error(int status, size_t *out_len);
 
 void send_http(int fd, char *resp, int resp_len);
 
-
 int check_get(const char *buf);
 
-
-int get_uri(const char *buf,
-    size_t buf_size,
-    char *uri,
-    size_t uri_size);
+int get_uri(const char *buf, size_t buf_size, char *uri, size_t uri_size);
 
 #endif // HTTP_H
