@@ -4,6 +4,7 @@
 #include "http.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/limits.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,6 +12,7 @@
 #include <sys/epoll.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <limits.h>  
 
 static void set_nonblocking(int fd) {
   int flags = fcntl(fd, F_GETFL, 0);
@@ -19,7 +21,7 @@ static void set_nonblocking(int fd) {
 
 int create(Server *server, uint port, char *path) {
   server->port = port;
-  char tmp[512];
+  char tmp[PATH_MAX];
   if (!realpath(path, tmp)) { // path = "wwwroot", the folder you pass in
     perror("realpath");
     return FALSE;
