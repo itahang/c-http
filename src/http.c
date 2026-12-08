@@ -9,6 +9,34 @@
 #include <string.h>
 #include <sys/socket.h>
 
+static const char *mime_for(const char *path) {
+  const char *dot = strrchr(path, '.');
+  if (!dot)
+    return "application/octet-stream";
+
+  if (!strcmp(dot, ".html") || !strcmp(dot, ".htm"))
+    return "text/html; charset=utf-8";
+  if (!strcmp(dot, ".css"))
+    return "text/css; charset=utf-8";
+  if (!strcmp(dot, ".js"))
+    return "text/javascript; charset=utf-8";
+  if (!strcmp(dot, ".json"))
+    return "application/json";
+  if (!strcmp(dot, ".txt"))
+    return "text/plain; charset=utf-8";
+  if (!strcmp(dot, ".png"))
+    return "image/png";
+  if (!strcmp(dot, ".jpg") || !strcmp(dot, ".jpeg"))
+    return "image/jpeg";
+  if (!strcmp(dot, ".gif"))
+    return "image/gif";
+  if (!strcmp(dot, ".svg"))
+    return "image/svg+xml";
+  if (!strcmp(dot, ".ico"))
+    return "image/x-icon";
+  return "application/octet-stream";
+}
+
 int check_get(const char *buf) { return strncmp(buf, "GET ", 4) == 0 ? 3 : -1; }
 
 int get_uri(const char *buf, size_t buf_size, char *uri, size_t uri_size) {
@@ -31,70 +59,19 @@ int get_uri(const char *buf, size_t buf_size, char *uri, size_t uri_size) {
   return TRUE;
 }
 
-// HttpParseResult http_parse(const char *buf, size_t len, HttpRequest *req) {
-//   int current = 0;
-
-//   char ch = buf[current];
-//   while (ch != '\r' && current < len) {
-//     ++current;
-//     if (current < len) {
-//       ch = buf[current];
-//     } else {
-//       break;
-//     }
-//     if (ch == '\r' && current < len) {
-//       if (current + 3 >= len) {
-//         break;
-//       }
-
-//       if (buf[current + 1] == '\n' && buf[current + 2] == '\r' &&
-//           buf[current + 3] == '\n') {
-//         // HEADER COMPLETED
-
-//         // Parsing it
-//         if (check_get(buf) != -1) {
-//           req->is_get = TRUE;
-//         } else {
-//           req->is_get = FALSE;
-
-//           return HTTP_BAD;
-//         }
-
-//         if (get_uri(buf + 4, len - 4 - 1, req->path, sizeof req->path) ==
-//             FALSE) {
-//           perror("BAD URL");
-//           req->errors = BAD_URI;
-//           return HTTP_BAD;
-//         }
-
-//         return HTTP_OK;
-//       } else {
-//         ch = buf[++current];
-//         continue;
-//       }
-//     }
-//   }
-
-//   return HTTP_BAD;
-// }
-
 HttpParseResult http_parse(const char *buf, size_t len, HttpRequest *req) {
-  // 1. Headers complete? If not, wait for more bytes.
   if (!memmem(buf, len, "\r\n\r\n", 4))
     return HTTP_INCOMPLETE;
 
-  // 2. Only GET is allowed
   if (check_get(buf) == -1) {
     req->is_get = FALSE;
     return HTTP_BAD;
   }
   req->is_get = TRUE;
 
-  // 3. Limit the path search to the request line
   const char *eol = memmem(buf, len, "\r\n", 2);
   size_t line_len = eol - buf;
 
-  // skip "GET " (4 bytes); line_len >= 4 is guaranteed by check_get
   if (get_uri(buf + 4, line_len - 4, req->path, sizeof req->path) == FALSE) {
     req->errors = BAD_URI;
     return HTTP_BAD;
@@ -123,11 +100,13 @@ char *http_respond(HttpRequest *req, const char *roots, size_t *out_len) {
   }
 
   const char *header_fmt = "HTTP/1.1 200 OK\r\n"
-                           "Content-Type: text/html\r\n"
+                           "Content-Type: %s\r\n"
                            "Content-Length: %ld\r\n"
+                           "Connection: close\r\n"
                            "\r\n";
 
-  int header_len = snprintf(NULL, 0, header_fmt, file_size);
+  const char *mime = mime_for(root);
+  int header_len = snprintf(NULL, 0, header_fmt, mime, file_size);
 
   char *response = malloc(header_len + file_size + 1);
   if (response == NULL) {
@@ -135,7 +114,7 @@ char *http_respond(HttpRequest *req, const char *roots, size_t *out_len) {
     return NULL;
   }
 
-  snprintf(response, header_len + 1, header_fmt, file_size);
+  snprintf(response, header_len + 1, header_fmt, mime, file_size);
 
   size_t bytes_read = fread(response + header_len, 1, file_size, fptr);
   response[header_len + bytes_read] = '\0';
